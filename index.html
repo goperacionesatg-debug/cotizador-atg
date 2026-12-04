@@ -50,6 +50,7 @@
   label{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-dim);margin-bottom:6px;font-weight:600;}
   input,select,textarea{width:100%;padding:9px 11px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;color:var(--text);font-size:.9rem;font-family:var(--sans);}
   input:focus,select:focus{outline:none;border-color:var(--accent);}
+  input[readonly]{opacity:.65;cursor:not-allowed;}
   .field{margin-bottom:14px;}
 
   .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border:none;border-radius:6px;font-size:.82rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;transition:all .15s;font-family:var(--sans);}
@@ -182,6 +183,7 @@
             <thead><tr>
               <th style="width:32px;">#</th><th style="width:56px;">Cant.</th>
               <th style="min-width:190px;">Equipo</th><th style="width:145px;">Tipo Servicio</th>
+              <th style="width:165px;">Nivel (correctivo)</th>
               <th style="width:125px;">Técnico</th><th style="width:75px;">Horas</th>
               <th style="min-width:140px;">Observaciones</th><th style="width:36px;"></th>
             </tr></thead>
@@ -287,6 +289,15 @@
           <div class="field"><label>Operativo</label><input type="number" id="cfg-operativo" step="10"></div>
         </div>
 
+        <div class="section-label">Mantenimiento correctivo — horas por nivel</div>
+        <div class="grid4" style="margin-bottom:14px;">
+          <div class="field"><label>Simple (hrs)</label><input type="number" id="cfg-niv-simple" min="0" step="0.25"></div>
+          <div class="field"><label>Normal (hrs)</label><input type="number" id="cfg-niv-normal" min="0" step="0.25"></div>
+          <div class="field"><label>Complejo (hrs)</label><input type="number" id="cfg-niv-complejo" min="0" step="0.25"></div>
+          <div class="field"><label>Plus (hrs)</label><input type="number" id="cfg-niv-plus" min="0" step="0.25"></div>
+          <div class="field"><label>Reacondicionamiento: mínimo (hrs)</label><input type="number" id="cfg-niv-reacond" min="0" step="0.25"></div>
+        </div>
+
         <div class="section-label">Markups Generales (Factores)</div>
         <div class="grid3" style="margin-bottom:14px;">
           <div class="field"><label>Markup Mano de Obra</label><input type="number" id="cfg-mk-mo" step="0.05"></div>
@@ -334,7 +345,7 @@
       
       <div class="panel">
         <h2>Catálogo de equipos</h2>
-        <p class="small-text" style="margin-bottom:14px;">Factor M.O.: multiplica el costo de mano de obra (0.4 = simple, 1.5 = complejo). Valor de referencia: usado para la advertencia de tope 20%.</p>
+        <p class="small-text" style="margin-bottom:14px;">Factor M.O.: multiplica el costo de mano de obra (0.4 = simple, 1.5 = complejo). Valor de referencia: usado para la advertencia de tope 20%. Horas estándar: tiempo sugerido solo para Mtto Preventivo.</p>
 
         <div class="section-label">Agregar nuevo equipo</div>
         <div class="grid3" style="margin-bottom:16px;">
@@ -347,7 +358,7 @@
             <select id="new-eq-complejidad"><option value="Baja">Baja</option><option value="Media" selected>Media</option><option value="Alta">Alta</option></select>
           </div>
           <div class="field"><label>Factor M.O.</label><input type="number" id="new-eq-factor" min="0.1" step="0.05" value="1.0"></div>
-          <div class="field"><label>Horas estándar</label><input type="number" id="new-eq-horas" min="0" step="0.25" value="1.0"></div>
+          <div class="field"><label>Horas estándar (Preventivo)</label><input type="number" id="new-eq-horas" min="0" step="0.25" value="1.0"></div>
         </div>
         <div class="actions-row" style="justify-content:flex-start;margin-top:-6px;margin-bottom:10px;">
           <button class="btn btn-primary btn-sm" id="btn-add-equipo-catalogo">+ Agregar equipo al catálogo</button>
@@ -359,7 +370,7 @@
             <thead><tr>
               <th style="min-width:200px;">Equipo</th><th>Tipo</th>
               <th>Valor ref. (GTQ)</th><th>Complejidad</th>
-              <th>Factor M.O.</th><th>Horas estándar</th><th></th>
+              <th>Factor M.O.</th><th>Horas estándar (Preventivo)</th><th></th>
             </tr></thead>
             <tbody id="catalogo-body"></tbody>
           </table>
@@ -443,6 +454,9 @@ const TARIFAS_BASE = {
   jornadaFactor: {"Diurno":1,"Nocturno":1.5,"Feriado":2},
   viaticos: {alimentacion:50, gasolina:3.5, flete:3.5, parqueo:20},
   insumosPorComplejidad: {"Baja":100,"Media":150,"Alta":250},
+  // Horas por nivel de mantenimiento correctivo (Reacondicionamiento es libre, con mínimo)
+  nivelesCorrectivo: {"Simple":1, "Normal":2, "Complejo":3, "Plus":4},
+  reacondMinHoras: 5,
   markup: {manoObra:0.45, administrativo:0.45, viaticos:0.10, diagnostico:0.10, insumos:0.15},
   isr:0.25, iva:0.12,
   escalas: {precio:1.10, descuento:0.95, franquicia:0.90},
@@ -456,7 +470,15 @@ const TARIFAS_BASE = {
 let TARIFAS = JSON.parse(JSON.stringify(TARIFAS_BASE));
 const TECNICOS = ["Tecnico A","Tecnico B","Tecnico C","Tecnico D"];
 const TIPOS_SERVICIO = ["Mtto Preventivo","Mtto Correctivo","Diagnostico"];
+const SRV_PREVENTIVO = "Mtto Preventivo";
+const SRV_CORRECTIVO = "Mtto Correctivo";
+const NIVELES_CORRECTIVO = ["Simple","Normal","Complejo","Plus","Reacondicionamiento"];
+const NIVEL_REACOND = "Reacondicionamiento";
 const ESTADOS = ["Pendiente","Enviada","Aprobada","Rechazada"];
+
+const horasNivel = n => Number(TARIFAS.nivelesCorrectivo?.[n] ?? TARIFAS_BASE.nivelesCorrectivo[n] ?? 0);
+const minReacond = () => Number(TARIFAS.reacondMinHoras ?? TARIFAS_BASE.reacondMinHoras);
+const servicioLabel = e => e.tipoServicio + (e.nivel ? " ("+e.nivel+")" : "");
 
 function calcularRepuestoLinea(costoConIVA, tier){
   const ivaRate = TARIFAS.iva;
@@ -539,11 +561,17 @@ async function saveCatalogoDB(){
   try { await setDoc(doc(db,"config","catalogo"),{items:CATALOGO}); } catch(e){}
   showSaving(false);
 }
+// Garantiza que tarifas guardadas antes de esta versión tengan los campos nuevos
+function completarTarifas(){
+  if(!TARIFAS.nivelesCorrectivo) TARIFAS.nivelesCorrectivo = {...TARIFAS_BASE.nivelesCorrectivo};
+  if(TARIFAS.reacondMinHoras==null) TARIFAS.reacondMinHoras = TARIFAS_BASE.reacondMinHoras;
+}
 async function loadTarifasFromDB(){
   try {
     const snap = await getDoc(doc(db,"config","tarifas_globales"));
     if(snap.exists()){
       TARIFAS = snap.data();
+      completarTarifas();
       INSUMOS_CFG = {...TARIFAS.insumosPorComplejidad};
       return;
     }
@@ -695,23 +723,98 @@ function addEquipoLine(data={}){
   CATALOGO.forEach(eq=>{ const o=el("option",{value:eq.nombre,text:eq.nombre}); if(data.equipo===eq.nombre)o.selected=true; selEq.appendChild(o); });
   const selSrv = el("select",{class:"f-servicio"});
   TIPOS_SERVICIO.forEach(s=>{ const o=el("option",{value:s,text:s}); if(data.tipoServicio===s)o.selected=true; selSrv.appendChild(o); });
+
+  // Nivel de mantenimiento correctivo (solo visible si el servicio es correctivo)
+  const selNivel = el("select",{class:"f-nivel"});
+  selNivel.appendChild(el("option",{value:"",text:"-- Nivel --"}));
+  NIVELES_CORRECTIVO.forEach(n=>{
+    const o=el("option",{value:n,text:n});
+    if(data.nivel===n) o.selected=true;
+    selNivel.appendChild(o);
+  });
+  const nivelDash = el("span",{class:"line-meta",text:"—"});
+  const tdNivel = el("td"); tdNivel.appendChild(selNivel); tdNivel.appendChild(nivelDash);
+
   const selTec = el("select",{class:"f-tecnico"});
   selTec.appendChild(el("option",{value:"",text:"--"}));
   TECNICOS.forEach(t=>{ const o=el("option",{value:t,text:t}); if(data.tecnico===t)o.selected=true; selTec.appendChild(o); });
   const inpHrs = el("input",{type:"number",min:"0",step:"0.25",value:data.horas??"",class:"f-horas",placeholder:"0"});
   const inpObs = el("input",{type:"text",value:data.observaciones??"",class:"f-obs",placeholder:"Opcional"});
   const btnRm  = el("button",{class:"line-remove",text:"✕",onClick:()=>{tr.remove();renumberLines();recalcular();}});
-  [inpCant,selEq,selSrv,selTec,inpHrs,inpObs].forEach(inp=>{
-    inp.addEventListener("input",()=>{
-      if(inp===selEq){ const eq=CATALOGO.find(e=>e.nombre===selEq.value); if(eq&&(!inpHrs.value||inpHrs.value==="0"))inpHrs.value=eq.horasEstandar; }
-      recalcular();
-    });
+
+  // Ajusta visibilidad del nivel, bloqueo del campo Horas y placeholders según el tipo de servicio.
+  // Si resetHoras=true, también recalcula el valor de Horas:
+  //   Preventivo -> horas estándar del equipo (sugerido) | Correctivo con nivel -> horas del nivel
+  //   Reacondicionamiento -> mínimo | Correctivo sin nivel / Diagnóstico -> vacío (manual)
+  const aplicarModo = (resetHoras)=>{
+    const corr  = selSrv.value===SRV_CORRECTIVO;
+    const prev  = selSrv.value===SRV_PREVENTIVO;
+    const eq    = CATALOGO.find(e=>e.nombre===selEq.value)||null;
+    selNivel.style.display = corr ? "" : "none";
+    nivelDash.style.display = corr ? "none" : "";
+    if(!corr) selNivel.value = "";
+    const nivel = selNivel.value;
+    const reac  = corr && nivel===NIVEL_REACOND;
+    const fijo  = corr && nivel!=="" && !reac;
+    inpHrs.readOnly = corr && !reac;            // correctivo: bloqueado salvo Reacondicionamiento
+    inpHrs.min = reac ? String(minReacond()) : "0";
+    inpHrs.placeholder = (corr && nivel==="") ? "Nivel" : "0";
+    inpObs.placeholder = reac ? "Describir el trabajo (obligatorio)" : "Opcional";
+    inpObs.style.borderColor = (reac && !inpObs.value.trim()) ? "var(--warn)" : "";
+    if(resetHoras){
+      if(fijo)      inpHrs.value = horasNivel(nivel);
+      else if(reac) inpHrs.value = minReacond();
+      else if(prev) { inpHrs.value = eq ? eq.horasEstandar : ""; inpHrs.dataset.sugerido = inpHrs.value; }
+      else          inpHrs.value = "";
+      if(!prev) inpHrs.dataset.sugerido = "";
+    }
+  };
+
+  selSrv.addEventListener("change",()=>{ aplicarModo(true); recalcular(); });
+  selNivel.addEventListener("change",()=>{ aplicarModo(true); recalcular(); });
+  selEq.addEventListener("change",()=>{
+    // El sugerido de horas aplica únicamente a Mtto Preventivo
+    if(selSrv.value===SRV_PREVENTIVO){
+      const eq = CATALOGO.find(e=>e.nombre===selEq.value)||null;
+      const sug = eq ? String(eq.horasEstandar) : "";
+      if(!inpHrs.value || inpHrs.value===inpHrs.dataset.sugerido){ inpHrs.value = sug; }
+      inpHrs.dataset.sugerido = sug;
+    }
+    recalcular();
   });
-  tr.append(tdNum,makeCell(inpCant),makeCell(selEq),makeCell(selSrv),makeCell(selTec),makeCell(inpHrs),makeCell(inpObs),makeCell(btnRm));
+  inpHrs.addEventListener("input",recalcular);
+  inpHrs.addEventListener("change",()=>{
+    if(selSrv.value===SRV_CORRECTIVO && selNivel.value===NIVEL_REACOND && Number(inpHrs.value)<minReacond()){
+      inpHrs.value = minReacond();
+      showToast("Reacondicionamiento: mínimo "+minReacond()+" horas",true);
+    }
+    recalcular();
+  });
+  inpObs.addEventListener("input",()=>aplicarModo(false));
+  [inpCant,selTec].forEach(inp=>inp.addEventListener("input",recalcular));
+
+  tr.append(tdNum,makeCell(inpCant),makeCell(selEq),makeCell(selSrv),tdNivel,makeCell(selTec),makeCell(inpHrs),makeCell(inpObs),makeCell(btnRm));
   tbody.appendChild(tr);
+  aplicarModo(false);
 }
 function renumberLines(){ Array.from(document.getElementById("equipos-body").children).forEach((tr,i)=>tr.firstChild.textContent=String(i+1)); }
-function getEquiposState(){ return Array.from(document.getElementById("equipos-body").children).map(tr=>({cantidad:tr.querySelector(".f-cantidad").value,equipo:tr.querySelector(".f-equipo").value,tipoServicio:tr.querySelector(".f-servicio").value,tecnico:tr.querySelector(".f-tecnico").value,horas:tr.querySelector(".f-horas").value,observaciones:tr.querySelector(".f-obs").value})); }
+function getEquiposState(){ return Array.from(document.getElementById("equipos-body").children).map(tr=>({cantidad:tr.querySelector(".f-cantidad").value,equipo:tr.querySelector(".f-equipo").value,tipoServicio:tr.querySelector(".f-servicio").value,nivel:tr.querySelector(".f-nivel").value,tecnico:tr.querySelector(".f-tecnico").value,horas:tr.querySelector(".f-horas").value,observaciones:tr.querySelector(".f-obs").value})); }
+
+// Reaplica las horas de los niveles fijos (p. ej. después de editar tarifas)
+function reaplicarNiveles(){
+  document.querySelectorAll("#equipos-body tr").forEach(tr=>{
+    if(tr.querySelector(".f-servicio").value!==SRV_CORRECTIVO) return;
+    const n = tr.querySelector(".f-nivel").value;
+    const h = tr.querySelector(".f-horas");
+    if(n===NIVEL_REACOND){
+      h.min = String(minReacond());
+      if(Number(h.value)<minReacond()) h.value = minReacond();
+    } else if(n){
+      h.value = horasNivel(n);
+    }
+  });
+  recalcular();
+}
 
 // ================================================================
 // FORM: REPUESTOS
@@ -819,6 +922,18 @@ function recalcular(){
 async function guardarCotizacion(){
   const state = getFormState();
   if(!state.cliente.trim()){ showToast("Ingresa el nombre del cliente",true); return; }
+
+  // Validación de mantenimientos correctivos (nivel, mínimo y descripción del reacondicionamiento)
+  const lineasActivas = state.equipos.filter(e=>e.equipo&&e.tecnico);
+  for(const e of lineasActivas){
+    if(e.tipoServicio!==SRV_CORRECTIVO) continue;
+    if(!e.nivel){ showToast(`"${e.equipo}": selecciona el nivel del Mtto Correctivo`,true); return; }
+    if(e.nivel===NIVEL_REACOND){
+      if(Number(e.horas)<minReacond()){ showToast(`"${e.equipo}": Reacondicionamiento requiere mínimo ${minReacond()} horas`,true); return; }
+      if(!e.observaciones.trim()){ showToast(`"${e.equipo}": describe el trabajo de Reacondicionamiento en Observaciones`,true); return; }
+    }
+  }
+
   const eqv = state.equipos.filter(e=>e.equipo&&e.tecnico&&Number(e.horas)>0);
   const repValidos = state.repuestos.filter(r=>r.nombre&&Number(r.precioUnitario)>0);
   if(!eqv.length && !repValidos.length){ showToast("Agrega al menos un equipo o un repuesto",true); return; }
@@ -845,7 +960,7 @@ async function guardarCotizacion(){
 
 function enviarCorreo(cot,r){
   const sep="----------------------------------------";
-  const eqLines = cot.equipos.map((e,i)=>`  ${i+1}. ${e.equipo} (x${e.cantidad}) - ${e.tipoServicio} - ${e.tecnico} - ${e.horas} hrs${e.observaciones?" - "+e.observaciones:""}`).join("\n");
+  const eqLines = cot.equipos.map((e,i)=>`  ${i+1}. ${e.equipo} (x${e.cantidad}) - ${servicioLabel(e)} - ${e.tecnico} - ${e.horas} hrs${e.observaciones?" - "+e.observaciones:""}`).join("\n");
   const repLines= cot.repuestos.length ? "\nRepuestos:\n"+cot.repuestos.map((rr,i)=>`  ${i+1}. ${rr.nombre} x${rr.cantidad} @ GTQ ${Number(rr.precioUnitario).toFixed(2)}`).join("\n") : "";
   const v=cot.viaticos;
   const vLines=[v.alimentacion>0?`  Alimentacion: ${v.alimentacion} und.`:"",v.gasolina>0?`  Gasolina: ${v.gasolina} km`:"",v.flete>0?`  Flete: ${v.flete} km`:"",v.parqueo>0?`  Parqueo: ${v.parqueo} und.`:""].filter(Boolean).join("\n");
@@ -965,7 +1080,7 @@ function abrirDetalle(cot){
   const tEq=el("table",{class:"data-table",style:"margin-bottom:14px;"});
   tEq.appendChild(el("thead",{},[el("tr",{},["Cant.","Equipo","Servicio","Técnico","Horas","Obs."].map(h=>el("th",{text:h})))]));
   const tbEq=el("tbody");
-  cot.equipos.forEach(e=>tbEq.appendChild(el("tr",{},[el("td",{text:String(e.cantidad)}),el("td",{text:e.equipo}),el("td",{text:e.tipoServicio}),el("td",{text:e.tecnico}),el("td",{text:String(e.horas)}),el("td",{text:e.observaciones||"-"})])));
+  cot.equipos.forEach(e=>tbEq.appendChild(el("tr",{},[el("td",{text:String(e.cantidad)}),el("td",{text:e.equipo}),el("td",{text:servicioLabel(e)}),el("td",{text:e.tecnico}),el("td",{text:String(e.horas)}),el("td",{text:e.observaciones||"-"})])));
   tEq.appendChild(tbEq); mc.appendChild(tEq);
   if(cot.repuestos?.length){
     mc.appendChild(el("p",{class:"small-text",style:"margin-bottom:6px;font-weight:700;",text:"Repuestos:"}));
@@ -1009,6 +1124,12 @@ function renderTarifasForm(){
   document.getElementById("cfg-admon").value = TARIFAS.ventasAdmon;
   document.getElementById("cfg-operativo").value = TARIFAS.operativo;
 
+  document.getElementById("cfg-niv-simple").value   = horasNivel("Simple");
+  document.getElementById("cfg-niv-normal").value   = horasNivel("Normal");
+  document.getElementById("cfg-niv-complejo").value = horasNivel("Complejo");
+  document.getElementById("cfg-niv-plus").value     = horasNivel("Plus");
+  document.getElementById("cfg-niv-reacond").value  = minReacond();
+
   document.getElementById("cfg-mk-mo").value  = TARIFAS.markup.manoObra;
   document.getElementById("cfg-mk-adm").value = TARIFAS.markup.administrativo;
   document.getElementById("cfg-mk-ins").value = TARIFAS.markup.insumos;
@@ -1038,6 +1159,14 @@ async function guardarTarifasDesdeForm(){
   TARIFAS.ventasAdmon      = Number(document.getElementById("cfg-admon").value)||0;
   TARIFAS.operativo        = Number(document.getElementById("cfg-operativo").value)||0;
 
+  TARIFAS.nivelesCorrectivo = {
+    "Simple":   Number(document.getElementById("cfg-niv-simple").value)||0,
+    "Normal":   Number(document.getElementById("cfg-niv-normal").value)||0,
+    "Complejo": Number(document.getElementById("cfg-niv-complejo").value)||0,
+    "Plus":     Number(document.getElementById("cfg-niv-plus").value)||0
+  };
+  TARIFAS.reacondMinHoras = Number(document.getElementById("cfg-niv-reacond").value)||0;
+
   TARIFAS.markup.manoObra  = Number(document.getElementById("cfg-mk-mo").value)||0;
   TARIFAS.markup.administrativo = Number(document.getElementById("cfg-mk-adm").value)||0;
   TARIFAS.markup.insumos   = Number(document.getElementById("cfg-mk-ins").value)||0;
@@ -1057,7 +1186,7 @@ async function guardarTarifasDesdeForm(){
   TARIFAS.repuestos.cartera             = Number(document.getElementById("cfg-rep-cart").value)||0;
 
   await saveTarifasDB();
-  recalcular();
+  reaplicarNiveles();
 }
 
 function renderCatalogo(){
@@ -1226,7 +1355,7 @@ const esAdmin = (emailUsuario.includes("g.operacionesatg@gmail.com") || emailUsu
         INSUMOS_CFG = {...TARIFAS.insumosPorComplejidad};
         await saveTarifasDB();
         renderCatalogo();
-        recalcular();
+        reaplicarNiveles();
         showToast("Tarifas restauradas por defecto ✓");
       }
     });
