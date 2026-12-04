@@ -217,7 +217,7 @@
         <h2>Viáticos</h2>
         <div class="grid3">
           <div class="field"><label>Alimentación (unidades)</label><input type="number" id="inp-alimentacion" value="0" min="0"></div>
-          <div class="field"><label>Gasolina (km)</label><input type="number" id="inp-gasolina" value="0" min="0"></div>
+          <div class="field"><label>Km total del viaje</label><input type="number" id="inp-gasolina" value="0" min="0"></div>
           <div class="field"><label>Flete (km)</label><input type="number" id="inp-flete" value="0" min="0"></div>
           <div class="field"><label>Parqueo (unidades)</label><input type="number" id="inp-parqueo" value="0" min="0"></div>
         </div>
@@ -287,6 +287,7 @@
           <div class="field"><label>Costo Diagnóstico (por hr)</label><input type="number" id="cfg-diag" step="10"></div>
           <div class="field"><label>Ventas / Admin</label><input type="number" id="cfg-admon" step="10"></div>
           <div class="field"><label>Operativo</label><input type="number" id="cfg-operativo" step="10"></div>
+          <div class="field"><label>Viáticos: costo por km del viaje (GTQ)</label><input type="number" id="cfg-viat-km" min="0" step="0.05"></div>
         </div>
 
         <div class="section-label">Mantenimiento correctivo — horas por nivel</div>
@@ -452,7 +453,8 @@ const TARIFAS_BASE = {
   costoDiagnostico: 100,
   ventasAdmon: 215, operativo: 135,
   jornadaFactor: {"Diurno":1,"Nocturno":1.5,"Feriado":2},
-  viaticos: {alimentacion:50, gasolina:3.5, flete:3.5, parqueo:20},
+  viaticos: {alimentacion:50, gasolina:1.65, flete:3.5, parqueo:20},  // gasolina = costo por km total del viaje
+  viaticosKmVersion: 2,
   insumosPorComplejidad: {"Baja":100,"Media":150,"Alta":250},
   // Horas por nivel de mantenimiento correctivo (Reacondicionamiento es libre, con mínimo)
   nivelesCorrectivo: {"Simple":1, "Normal":2, "Complejo":3, "Plus":4},
@@ -565,6 +567,11 @@ async function saveCatalogoDB(){
 function completarTarifas(){
   if(!TARIFAS.nivelesCorrectivo) TARIFAS.nivelesCorrectivo = {...TARIFAS_BASE.nivelesCorrectivo};
   if(TARIFAS.reacondMinHoras==null) TARIFAS.reacondMinHoras = TARIFAS_BASE.reacondMinHoras;
+  // Costo por km del viaje: tarifas guardadas antes de esta versión traían 3.5; se actualiza a 1.65 una sola vez
+  if(TARIFAS.viaticosKmVersion!==TARIFAS_BASE.viaticosKmVersion){
+    TARIFAS.viaticos.gasolina = TARIFAS_BASE.viaticos.gasolina;
+    TARIFAS.viaticosKmVersion = TARIFAS_BASE.viaticosKmVersion;
+  }
 }
 async function loadTarifasFromDB(){
   try {
@@ -963,7 +970,7 @@ function enviarCorreo(cot,r){
   const eqLines = cot.equipos.map((e,i)=>`  ${i+1}. ${e.equipo} (x${e.cantidad}) - ${servicioLabel(e)} - ${e.tecnico} - ${e.horas} hrs${e.observaciones?" - "+e.observaciones:""}`).join("\n");
   const repLines= cot.repuestos.length ? "\nRepuestos:\n"+cot.repuestos.map((rr,i)=>`  ${i+1}. ${rr.nombre} x${rr.cantidad} @ GTQ ${Number(rr.precioUnitario).toFixed(2)}`).join("\n") : "";
   const v=cot.viaticos;
-  const vLines=[v.alimentacion>0?`  Alimentacion: ${v.alimentacion} und.`:"",v.gasolina>0?`  Gasolina: ${v.gasolina} km`:"",v.flete>0?`  Flete: ${v.flete} km`:"",v.parqueo>0?`  Parqueo: ${v.parqueo} und.`:""].filter(Boolean).join("\n");
+  const vLines=[v.alimentacion>0?`  Alimentacion: ${v.alimentacion} und.`:"",v.gasolina>0?`  Km total del viaje: ${v.gasolina} km`:"",v.flete>0?`  Flete: ${v.flete} km`:"",v.parqueo>0?`  Parqueo: ${v.parqueo} und.`:""].filter(Boolean).join("\n");
 
   const repSel = r.repuestos[cot.tipoPrecio];
   const moLines = r.hayEquipos ? [
@@ -1123,6 +1130,7 @@ function renderTarifasForm(){
   document.getElementById("cfg-diag").value  = TARIFAS.costoDiagnostico;
   document.getElementById("cfg-admon").value = TARIFAS.ventasAdmon;
   document.getElementById("cfg-operativo").value = TARIFAS.operativo;
+  document.getElementById("cfg-viat-km").value   = TARIFAS.viaticos.gasolina;
 
   document.getElementById("cfg-niv-simple").value   = horasNivel("Simple");
   document.getElementById("cfg-niv-normal").value   = horasNivel("Normal");
@@ -1158,6 +1166,7 @@ async function guardarTarifasDesdeForm(){
   TARIFAS.costoDiagnostico = Number(document.getElementById("cfg-diag").value)||0;
   TARIFAS.ventasAdmon      = Number(document.getElementById("cfg-admon").value)||0;
   TARIFAS.operativo        = Number(document.getElementById("cfg-operativo").value)||0;
+  TARIFAS.viaticos.gasolina = Number(document.getElementById("cfg-viat-km").value)||0;
 
   TARIFAS.nivelesCorrectivo = {
     "Simple":   Number(document.getElementById("cfg-niv-simple").value)||0,
