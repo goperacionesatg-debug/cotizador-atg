@@ -202,7 +202,7 @@
             <thead><tr>
               <th style="width:32px;">#</th><th style="width:56px;">Cant.</th>
               <th style="min-width:220px;">Repuesto</th>
-              <th style="width:130px;">Precio Unit. (GTQ)</th><th style="width:130px;">Total</th>
+              <th style="width:150px;">Precio Unit. (GTQ, sin IVA)</th><th style="width:130px;">Total</th>
               <th style="width:36px;"></th>
             </tr></thead>
             <tbody id="repuestos-body"></tbody>
@@ -482,16 +482,17 @@ const horasNivel = n => Number(TARIFAS.nivelesCorrectivo?.[n] ?? TARIFAS_BASE.ni
 const minReacond = () => Number(TARIFAS.reacondMinHoras ?? TARIFAS_BASE.reacondMinHoras);
 const servicioLabel = e => e.tipoServicio + (e.nivel ? " ("+e.nivel+")" : "");
 
-function calcularRepuestoLinea(costoConIVA, tier){
+function calcularRepuestoLinea(costoBase, tier){
+  // El precio ingresado del repuesto NO incluye IVA: es la base directa del cálculo
   const ivaRate = TARIFAS.iva;
-  const costoSinIVA = costoConIVA / (1 + ivaRate);
+  const costoSinIVA = costoBase;
   const margen = TARIFAS.repuestos.margenPct[tier] * costoSinIVA;
   const isr = TARIFAS.isr * margen;
   const cartera = TARIFAS.repuestos.cartera * (costoSinIVA + margen + isr);
   const subtotal = costoSinIVA + margen + isr + cartera;
   const iva = ivaRate * subtotal;
   const precioVenta = subtotal + iva;
-  return { costoConIVA, costoSinIVA, margen, isr, cartera, iva, precioVenta };
+  return { costoSinIVA, margen, isr, cartera, iva, precioVenta };
 }
 
 function calcularRepuestosTotal(repuestos, tier){
